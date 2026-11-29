@@ -1,5 +1,7 @@
 # Comparateur de prix carburants
 
+> **Projet personnel.** Une seule page, sans serveur : les prix viennent directement des données publiques officielles, sans clé d'API, et rien n'est stocké.
+
 Page unique (HTML/CSS/JS, aucune dépendance de build) qui liste les stations-service
 dans un rayon donné autour d'un point, classées par prix au litre.
 
