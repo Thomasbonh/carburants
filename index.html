@@ -1,0 +1,753 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Prix carburants autour de moi</title>
+<meta name="description" content="Compare le prix des carburants des stations dans un rayon autour de toi, à partir des données officielles prix-carburants.gouv.fr.">
+<meta name="theme-color" content="#0a5f52">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700&family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<style>
+/* Layout : bandeau de réglages -> règle de dispersion des prix -> deux colonnes (classement | carte collante) */
+:root{
+  --bg:#eceff0; --surface:#fff; --panel:#e3e8e9; --ink:#10201f; --muted:#5a6a6b;
+  --line:#ccd5d6; --accent:#0a5f52; --head:#0a5f52; --good:#07663a; --good-bg:#dcf0e3;
+  --mid:#9a6b12; --dear:#8c3a28; --dear-bg:#f6e2d8; --flag:#1b3a6b;
+  --onaccent:#fff;
+  --shadow:0 1px 2px rgba(16,32,31,.07),0 8px 24px -16px rgba(16,32,31,.25);
+  --r:10px;
+  --font-display:"Bricolage Grotesque","Trebuchet MS",system-ui,sans-serif;
+  --font-body:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --font-num:"IBM Plex Mono",ui-monospace,"SFMono-Regular",Consolas,monospace;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#0d1716; --surface:#152322; --panel:#1b2c2a; --ink:#e7eeec; --muted:#93a5a3;
+  --line:#2b3f3d; --accent:#4fcfae; --head:#07342c; --good:#5ad48f; --good-bg:#143224;
+  --mid:#d8ab5a; --dear:#e58c74; --dear-bg:#38211b; --flag:#8fb4e8;
+  --onaccent:#06211c;
+  --shadow:0 1px 2px rgba(0,0,0,.4),0 8px 24px -16px rgba(0,0,0,.8);
+  color-scheme:dark;
+}}
+:root[data-theme="dark"]{
+  --bg:#0d1716; --surface:#152322; --panel:#1b2c2a; --ink:#e7eeec; --muted:#93a5a3;
+  --line:#2b3f3d; --accent:#4fcfae; --head:#07342c; --good:#5ad48f; --good-bg:#143224;
+  --mid:#d8ab5a; --dear:#e58c74; --dear-bg:#38211b; --flag:#8fb4e8;
+  --onaccent:#06211c;
+  --shadow:0 1px 2px rgba(0,0,0,.4),0 8px 24px -16px rgba(0,0,0,.8);
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--font-body);font-size:15px;line-height:1.5}
+h1,h2,h3{font-family:var(--font-display);font-weight:700;margin:0;text-wrap:balance;letter-spacing:-.01em}
+button,input,select{font:inherit;color:inherit}
+img{max-width:100%}
+[hidden]{display:none!important}
+.num{font-family:var(--font-num);font-variant-numeric:tabular-nums}
+.wrap{max-width:84rem;margin:0 auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+
+/* ---- en-tête ---- */
+header{background:var(--head);color:#fff}
+header .wrap{padding-block:14px;display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+header h1{font-size:clamp(1.15rem,3.6vw,1.45rem);color:#fff;flex:1 1 auto}
+header h1 span{display:block;font-family:var(--font-body);font-weight:400;font-size:.76rem;opacity:.8;letter-spacing:0;margin-top:2px}
+.themebtn{background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.32);color:#fff;border-radius:999px;padding:6px 12px;font-size:.78rem;cursor:pointer;white-space:nowrap}
+.themebtn:hover{background:rgba(255,255,255,.26)}
+
+/* ---- réglages ---- */
+.controls{position:sticky;top:0;z-index:900;background:var(--surface);border-bottom:1px solid var(--line);box-shadow:var(--shadow)}
+.controls .wrap{padding-block:11px}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end}
+.field{display:flex;flex-direction:column;gap:5px;min-width:0}
+.field>label,.lbl{font-size:.68rem;text-transform:uppercase;letter-spacing:.09em;color:var(--muted);font-weight:600}
+.loc{position:relative;flex:1 1 20rem;min-width:0}
+.loc input{width:100%;padding:9px 11px;border:1px solid var(--line);border-radius:var(--r);background:var(--bg)}
+input:focus-visible,button:focus-visible,select:focus-visible,a:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.sugg{position:absolute;top:calc(100% + 4px);left:0;right:0;background:var(--surface);border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--shadow);max-height:16rem;overflow:auto;z-index:950}
+.sugg button{display:block;width:100%;text-align:left;padding:9px 11px;background:none;border:0;border-bottom:1px solid var(--line);cursor:pointer;font-size:.9rem}
+.sugg button:last-child{border-bottom:0}
+.sugg button:hover,.sugg button.on{background:var(--panel)}
+.btn{padding:9px 13px;border:1px solid var(--line);border-radius:var(--r);background:var(--panel);cursor:pointer;font-weight:500;white-space:nowrap}
+.btn:hover{border-color:var(--accent)}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--onaccent)}
+.btn[disabled]{opacity:.6;cursor:default}
+.seg{display:flex;flex-wrap:wrap;gap:3px;background:var(--panel);padding:3px;border-radius:var(--r);border:1px solid var(--line)}
+.seg button{border:0;background:none;padding:6px 11px;border-radius:7px;cursor:pointer;font-size:.86rem;font-weight:500;color:var(--muted);white-space:nowrap}
+.seg button[aria-pressed="true"]{background:var(--surface);color:var(--ink);box-shadow:var(--shadow)}
+.rad{flex:0 1 15rem;min-width:11rem}
+.rad input{width:100%;accent-color:var(--accent)}
+.radval{color:var(--ink);font-family:var(--font-num);font-variant-numeric:tabular-nums;letter-spacing:0}
+.opts{display:flex;gap:8px 16px;align-items:center;flex-wrap:wrap;margin-top:9px;font-size:.81rem;color:var(--muted)}
+.opts label{display:flex;gap:6px;align-items:center;cursor:pointer}
+.opts input[type=checkbox]{accent-color:var(--accent);width:15px;height:15px;flex:none}
+.opts input[type=number]{width:4.2rem;padding:4px 7px;border:1px solid var(--line);border-radius:7px;
+  background:var(--surface);font-family:var(--font-num);font-variant-numeric:tabular-nums;text-align:right}
+
+/* ---- bandeau de synthèse ---- */
+main .wrap{padding-block:16px 40px}
+.head2{display:flex;gap:10px 20px;flex-wrap:wrap;align-items:baseline;margin-bottom:12px}
+.head2 h2{font-size:1.15rem;flex:1 1 12rem;overflow-wrap:anywhere}
+.head2 .sub{font-size:.84rem;color:var(--muted)}
+
+/* règle de dispersion */
+.ruler{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:14px 16px 10px;margin-bottom:16px;box-shadow:var(--shadow)}
+.ruler .track{position:relative;height:30px;margin:14px 2px 0}
+.ruler .line{position:absolute;left:0;right:0;top:13px;height:4px;border-radius:2px;
+  background:linear-gradient(90deg,var(--good),var(--mid),var(--dear))}
+.ruler .dot{position:absolute;top:9px;width:12px;height:12px;margin-left:-6px;border-radius:50%;
+  background:var(--ink);opacity:.22;border:1px solid var(--surface)}
+.ruler .dot.me{opacity:1;background:var(--flag);width:15px;height:15px;top:7px;margin-left:-7.5px;z-index:3}
+.ruler .dot.best{opacity:1;background:var(--good);width:15px;height:15px;top:7px;margin-left:-7.5px;z-index:2}
+.ruler .ends{display:flex;justify-content:space-between;font-size:.74rem;color:var(--muted);margin-top:2px}
+.ruler .ends b{font-family:var(--font-num);font-variant-numeric:tabular-nums;color:var(--ink);font-weight:600}
+.ruler .keys{display:flex;gap:14px;flex-wrap:wrap;font-size:.76rem;color:var(--muted);margin-top:8px}
+.ruler .keys i{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:5px;vertical-align:0}
+.k-best i{background:var(--good)} .k-me i{background:var(--flag)} .k-other i{background:var(--ink);opacity:.22}
+
+/* ---- deux colonnes ---- */
+.app{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);gap:18px;align-items:start}
+@media (max-width:950px){.app{grid-template-columns:minmax(0,1fr)}}
+
+/* héros */
+.best{background:var(--surface);border:1px solid var(--line);border-left:5px solid var(--good);border-radius:var(--r);padding:14px 16px;box-shadow:var(--shadow);margin-bottom:12px}
+.best .tag{font-size:.68rem;text-transform:uppercase;letter-spacing:.1em;color:var(--good);font-weight:600}
+.best .line1{display:flex;gap:14px;align-items:baseline;flex-wrap:wrap;margin-top:2px}
+.best .price{font-family:var(--font-num);font-variant-numeric:tabular-nums;font-size:clamp(1.9rem,6vw,2.5rem);font-weight:600;line-height:1.05;letter-spacing:-.03em}
+.best .price small{font-size:.85rem;font-weight:400;color:var(--muted);letter-spacing:0}
+.best .total{font-family:var(--font-num);font-variant-numeric:tabular-nums;font-size:1.35rem;font-weight:600}
+.best .total small{font-size:.8rem;font-weight:400;color:var(--muted);font-family:var(--font-body)}
+.best .gain{font-family:var(--font-num);font-variant-numeric:tabular-nums;font-size:1.05rem;font-weight:600;color:var(--good);background:var(--good-bg);border-radius:8px;padding:3px 9px}
+.best strong{display:block;font-family:var(--font-display);font-size:1rem;margin-top:6px;overflow-wrap:anywhere}
+.best .meta{font-size:.84rem;color:var(--muted)}
+.best p{margin:8px 0 0;font-size:.84rem;color:var(--muted)}
+
+/* liste */
+ol.stations{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
+.station{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:10px 12px;
+  display:grid;grid-template-columns:8.8rem minmax(0,1fr) auto;gap:3px 12px;align-items:center}
+.station.is-stale{opacity:.72}
+.station.is-me{border-color:var(--flag);box-shadow:inset 3px 0 0 var(--flag)}
+.p{font-family:var(--font-num);font-variant-numeric:tabular-nums;font-size:1.22rem;font-weight:600;letter-spacing:-.02em}
+.p small{font-size:.68rem;font-weight:400;color:var(--muted);letter-spacing:0}
+.p{white-space:nowrap}
+.p .tot{display:block;font-size:.88rem;font-weight:500;letter-spacing:0;color:var(--ink);margin-top:1px}
+.p .tot span{font-size:.7rem;font-weight:400;color:var(--muted);font-family:var(--font-body)}
+.p.cheap{color:var(--good)} .p.dear{color:var(--dear)}
+.badge.gain{background:var(--good-bg);color:var(--good);font-weight:600;
+  font-family:var(--font-num);font-variant-numeric:tabular-nums}
+.meta{min-width:0}
+.meta strong{display:block;font-weight:500;font-size:.93rem;overflow-wrap:anywhere}
+.meta span{font-size:.79rem;color:var(--muted)}
+.badges{display:flex;gap:5px;flex-wrap:wrap;margin-top:3px}
+.badge{font-size:.69rem;padding:1px 6px;border-radius:5px;background:var(--panel);color:var(--muted);font-weight:500}
+.badge.stale{background:var(--dear-bg);color:var(--dear)}
+.badge.h24{background:var(--good-bg);color:var(--good)}
+.badge.me{background:var(--flag);color:#fff}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .badge.me{color:#06211c}}
+:root[data-theme="dark"] .badge.me{color:#06211c}
+.go{text-decoration:none;color:var(--accent);font-size:.79rem;font-weight:600;border:1px solid var(--line);padding:5px 10px;border-radius:999px;white-space:nowrap}
+.go:hover{border-color:var(--accent)}
+@media (max-width:560px){
+  .station{grid-template-columns:8.4rem minmax(0,1fr)}
+  .go{grid-column:2;justify-self:start;margin-top:5px}
+}
+#morewrap{margin-top:10px}
+
+/* carte */
+.mapcol{position:sticky;top:5.5rem}
+#map{height:min(76vh,640px);border-radius:var(--r);border:1px solid var(--line);background:var(--panel)}
+.leaflet-container{font-family:var(--font-body);border-radius:var(--r)}
+.pin{font-family:var(--font-num);font-variant-numeric:tabular-nums;font-size:11px;font-weight:600;
+  background:#fff;color:#10201f;border:1.5px solid #10201f;border-radius:6px;padding:1px 4px;
+  white-space:nowrap;text-align:center;box-shadow:0 1px 3px rgba(0,0,0,.3)}
+.pin.cheap{background:#07663a;border-color:#07663a;color:#fff}
+.pin.dear{background:#8c3a28;border-color:#8c3a28;color:#fff}
+#maptoggle{width:100%;margin-bottom:10px}
+@media (min-width:951px){#maptoggle{display:none}.mapcol #map{display:block!important}}
+@media (max-width:950px){
+  .mapcol{position:static}#map{height:min(60vh,420px)}
+  /* le bloc de réglages est trop haut sur téléphone pour rester collé en haut */
+  .controls{position:static}
+}
+
+/* états */
+.note{padding:20px;background:var(--surface);border:1px dashed var(--line);border-radius:var(--r);color:var(--muted);text-align:center}
+.note b{color:var(--ink);font-family:var(--font-display)}
+.note.err{border-color:var(--dear);border-style:solid;color:var(--dear)}
+.spin{display:inline-block;width:13px;height:13px;border:2px solid var(--line);border-top-color:var(--accent);border-radius:50%;animation:s .7s linear infinite;vertical-align:-2px;margin-right:7px}
+@keyframes s{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.spin{animation-duration:2.4s}}
+
+footer{border-top:1px solid var(--line);background:var(--surface)}
+footer .wrap{padding-block:18px 32px;font-size:.78rem;color:var(--muted);display:flex;flex-direction:column;gap:6px}
+footer a{color:var(--accent)}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="wrap">
+    <h1>Prix carburants autour de moi
+      <span>Les stations d'un rayon donné, classées par prix au litre.</span></h1>
+    <button class="themebtn" id="theme" type="button">Mode sombre</button>
+  </div>
+</header>
+
+<div class="controls">
+  <div class="wrap">
+    <div class="row">
+      <div class="field loc">
+        <label for="q">Point de départ</label>
+        <input id="q" type="text" autocomplete="off" role="combobox" aria-expanded="false"
+               aria-autocomplete="list" aria-controls="sugg"
+               placeholder="Adresse, commune ou code postal">
+        <div class="sugg" id="sugg" role="listbox" hidden></div>
+      </div>
+      <button class="btn primary" id="geo" type="button">Me localiser</button>
+      <div class="field rad">
+        <label for="rad">Rayon&nbsp;: <span class="radval" id="radval">30 km</span></label>
+        <input id="rad" type="range" min="2" max="50" step="1" value="30">
+      </div>
+      <div class="field" style="flex:0 1 auto">
+        <span class="lbl" id="fuellbl">Carburant</span>
+        <div class="seg" id="fuels" role="group" aria-labelledby="fuellbl"></div>
+      </div>
+    </div>
+    <div class="opts">
+      <label><input type="checkbox" id="fresh" checked> Masquer les prix de plus de 15 jours</label>
+      <label><input type="checkbox" id="h24"> Seulement les stations 24/24</label>
+      <label for="tank">Je veux
+        <input id="tank" type="number" min="1" max="200" step="1" value="50" inputmode="numeric"> litres
+      </label>
+    </div>
+  </div>
+</div>
+
+<main>
+  <div class="wrap">
+    <div id="top"></div>
+    <div class="app">
+      <div>
+        <div id="best"></div>
+        <div class="head2" id="listhead" hidden>
+          <h2 id="listtitle">Classement</h2>
+          <div class="seg" id="sorts" role="group" aria-label="Trier par">
+            <button type="button" data-sort="prix" aria-pressed="true">Prix</button>
+            <button type="button" data-sort="dist" aria-pressed="false">Distance</button>
+          </div>
+        </div>
+        <ol class="stations" id="list"></ol>
+        <div id="morewrap"></div>
+      </div>
+      <div class="mapcol" id="mapcol" hidden>
+        <button class="btn" id="maptoggle" type="button" aria-expanded="false" aria-controls="map">Afficher la carte</button>
+        <div id="map" hidden></div>
+      </div>
+    </div>
+  </div>
+</main>
+
+<footer>
+  <div class="wrap">
+    <div>Les prix sont <strong>déclarés par les stations elles-mêmes</strong> au dispositif officiel, pas relevés sur place&nbsp;: la date affichée sur chaque ligne dit de quand date la déclaration.</div>
+    <div>Le jeu de données ne contient pas l'enseigne des stations, seulement leur adresse.</div>
+    <div>Sources&nbsp;: <a href="https://data.economie.gouv.fr/explore/dataset/prix-des-carburants-en-france-flux-instantane-v2/" target="_blank" rel="noopener">prix des carburants, flux instantané</a> (ministère de l'Économie, licence ouverte) · <a href="https://adresse.data.gouv.fr/" target="_blank" rel="noopener">Base Adresse Nationale</a> · fond de carte OpenStreetMap.</div>
+  </div>
+</footer>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>
+(function(){
+"use strict";
+
+var DATASET='prix-des-carburants-en-france-flux-instantane-v2';
+var API='https://data.economie.gouv.fr/api/explore/v2.1/catalog/datasets/'+DATASET+'/records';
+var BAN='https://api-adresse.data.gouv.fr';
+var MAX_RECORDS=1200, PAGE_SIZE=30, STALE_DAYS=15;
+
+var FUELS=[
+  {k:'gazole',label:'Gazole',name:'Gazole'},
+  {k:'e10',label:'E10',name:'E10'},
+  {k:'sp95',label:'SP95',name:'SP95'},
+  {k:'sp98',label:'SP98',name:'SP98'},
+  {k:'e85',label:'E85',name:'E85'},
+  {k:'gplc',label:'GPLc',name:'GPLc'}
+];
+var SELECT=['id','adresse','ville','cp','geom','horaires_automate_24_24',
+            'carburants_rupture_temporaire','carburants_rupture_definitive']
+  .concat(FUELS.map(function(f){return f.k+'_prix';}))
+  .concat(FUELS.map(function(f){return f.k+'_maj';})).join(',');
+
+var S={lat:null,lon:null,label:'',radius:30,fuel:'gazole',sort:'prix',
+       fresh:true,only24:false,tank:50,shown:PAGE_SIZE,
+       raw:[],loading:false,error:'',token:0};
+
+function $(id){return document.getElementById(id);}
+var el={q:$('q'),sugg:$('sugg'),geo:$('geo'),rad:$('rad'),radval:$('radval'),fuels:$('fuels'),
+        fresh:$('fresh'),h24:$('h24'),tank:$('tank'),top:$('top'),best:$('best'),list:$('list'),
+        morewrap:$('morewrap'),listhead:$('listhead'),listtitle:$('listtitle'),sorts:$('sorts'),
+        mapcol:$('mapcol'),maptoggle:$('maptoggle'),map:$('map'),theme:$('theme')};
+
+/* ================= utilitaires ================= */
+var ENT={'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'};
+function esc(s){return String(s==null?'':s).replace(/[&<>"]/g,function(c){return ENT[c];});}
+function eur(n){return n.toFixed(3).replace('.',',');}
+function eur2(n){return n.toFixed(2).replace('.',',');}
+function km(n){return (n<10?n.toFixed(1):String(Math.round(n))).replace('.',',')+' km';}
+
+/* Les adresses du flux arrivent soit en capitales, soit déjà correctement casées.
+   On ne remet en forme que les capitales, en gardant majuscules les codes de route. */
+var SMALL={'de':1,'du':1,'des':1,'la':1,'le':1,'les':1,'et':1,'au':1,'aux':1,'sur':1,
+           'sous':1,'lez':1,'les-':1,'en':1,'a':1,'à':1,'d':1,'l':1};
+var KEEP=/^(?:[ADNRM]\s?\d+[A-Z]?|RN|RD|CD|CC|ZA|ZI|ZAC|RTE|BP|CS|SA|SARL|SAS|TGV|A|N|D)$/;
+function fixCase(raw){
+  var s=String(raw||'').trim();
+  if(!s) return '';
+  var letters=s.replace(/[^A-Za-zÀ-ÿ]/g,'');
+  if(!letters) return s;
+  var upper=letters.replace(/[^A-ZÀ-Þ]/g,'').length/letters.length;
+  if(upper<0.8) return s;                       /* déjà bien écrit : on n'y touche pas */
+  return s.toLowerCase().replace(/[^\s\-'’/().]+/g,function(w,i){
+    var bare=w.replace(/[().]/g,'');
+    if(KEEP.test(bare.toUpperCase())&&bare.length<=4) return w.toUpperCase();
+    if(/\d/.test(bare)) return w.toUpperCase();
+    if(i>0&&SMALL[bare]) return w;
+    return w.charAt(0).toUpperCase()+w.slice(1);
+  });
+}
+function dist(aLat,aLon,bLat,bLon){
+  var R=6371,p=Math.PI/180;
+  var dLat=(bLat-aLat)*p,dLon=(bLon-aLon)*p;
+  var h=Math.sin(dLat/2)*Math.sin(dLat/2)+
+        Math.cos(aLat*p)*Math.cos(bLat*p)*Math.sin(dLon/2)*Math.sin(dLon/2);
+  return 2*R*Math.asin(Math.min(1,Math.sqrt(h)));
+}
+function daysSince(iso){
+  if(!iso) return null;
+  var t=Date.parse(iso);
+  return isNaN(t)?null:Math.floor((Date.now()-t)/86400000);
+}
+function dateFr(iso){
+  var t=Date.parse(iso);
+  return isNaN(t)?'date inconnue':new Date(t).toLocaleDateString('fr-FR',{day:'2-digit',month:'2-digit',year:'2-digit'});
+}
+function ageText(d){
+  if(d===null) return 'date de relevé inconnue';
+  if(d<=0) return "prix d'aujourd'hui";
+  if(d===1) return "prix d'hier";
+  if(d<=STALE_DAYS) return 'prix d’il y a '+d+' jours';
+  return 'prix vieux de '+d+' jours';
+}
+function store(k,v){
+  try{
+    if(v===undefined) return localStorage.getItem(k);
+    localStorage.setItem(k,v);
+  }catch(e){}
+  return null;
+}
+
+/* ================= données ================= */
+function fetchJSON(url){
+  return fetch(url).then(function(r){
+    if(!r.ok) throw new Error('HTTP '+r.status);
+    return r.json();
+  });
+}
+function pageUrl(lat,lon,radius,offset){
+  var where="distance(geom, geom'POINT("+lon.toFixed(5)+" "+lat.toFixed(5)+")', "+radius+"km)";
+  return API+'?where='+encodeURIComponent(where)+'&select='+encodeURIComponent(SELECT)+
+         '&limit=100&offset='+offset;
+}
+function load(){
+  if(S.lat===null) return;
+  var my=++S.token;
+  S.loading=true;S.error='';S.raw=[];S.shown=PAGE_SIZE;render();
+  fetchJSON(pageUrl(S.lat,S.lon,S.radius,0)).then(function(first){
+    var total=Math.min(first.total_count||0,MAX_RECORDS),jobs=[];
+    for(var o=100;o<total;o+=100) jobs.push(fetchJSON(pageUrl(S.lat,S.lon,S.radius,o)));
+    return Promise.all(jobs).then(function(rest){
+      var out=(first.results||[]).slice();
+      rest.forEach(function(p){out=out.concat(p.results||[]);});
+      return out;
+    });
+  }).then(function(recs){
+    if(my!==S.token) return;
+    S.raw=recs;S.loading=false;render();
+  }).catch(function(e){
+    if(my!==S.token) return;
+    S.loading=false;
+    S.error="Les prix n'ont pas pu être chargés ("+e.message+"). Réessaie dans un instant.";
+    render();
+  });
+}
+
+/* ================= dérivation ================= */
+function fuelDef(){
+  for(var i=0;i<FUELS.length;i++) if(FUELS[i].k===S.fuel) return FUELS[i];
+  return FUELS[0];
+}
+function rows(){
+  var f=S.fuel,fuelName=fuelDef().name,out=[];
+  S.raw.forEach(function(r){
+    var p=r[f+'_prix'];
+    if(typeof p!=='number'||!(p>0)) return;
+    if(!r.geom||typeof r.geom.lat!=='number') return;
+    var rt=String(r.carburants_rupture_temporaire||''),
+        rd=String(r.carburants_rupture_definitive||'');
+    if(rt.indexOf(fuelName)>=0||rd.indexOf(fuelName)>=0) return;
+    var h24=r.horaires_automate_24_24==='Oui';
+    if(S.only24&&!h24) return;
+    var age=daysSince(r[f+'_maj']), stale=age===null||age>STALE_DAYS;
+    if(S.fresh&&stale) return;
+    out.push({
+      id:r.id,price:p,lat:r.geom.lat,lon:r.geom.lon,
+      d:dist(S.lat,S.lon,r.geom.lat,r.geom.lon),
+      addr:fixCase(r.adresse)||'Adresse non précisée',
+      city:fixCase(r.ville),cp:r.cp||'',
+      maj:r[f+'_maj'],age:age,stale:stale,h24:h24
+    });
+  });
+  out.sort(function(a,b){
+    return S.sort==='dist' ? (a.d-b.d)||(a.price-b.price) : (a.price-b.price)||(a.d-b.d);
+  });
+  return out;
+}
+
+/* Le détour brûle du carburant : aller-retour, base 7 L/100 km.
+   Sans ça, l'écart de prix affiché ment par omission. */
+function detourNote(gain,detourKm,price){
+  if(detourKm<=0.1) return '';
+  var cost=(2*detourKm/100)*7*price;
+  if(gain-cost<=0)
+    return 'Sauf que l’aller-retour en plus brûle environ '+eur2(cost)+
+           '&nbsp;€ de carburant : le détour te coûte plus qu’il ne te rapporte.';
+  return 'Déduction faite des ~'+eur2(cost)+'&nbsp;€ de carburant brûlés par l’aller-retour '+
+         'en plus, il te reste '+eur2(gain-cost)+'&nbsp;€.';
+}
+
+/* ================= rendu ================= */
+function blank(msg,isErr){
+  el.top.innerHTML='';
+  el.best.innerHTML='<div class="note'+(isErr?' err':'')+'">'+msg+'</div>';
+  el.list.innerHTML='';el.morewrap.innerHTML='';
+  el.listhead.hidden=true;el.mapcol.hidden=true;
+  return null;
+}
+
+function render(){
+  var fuelLabel=fuelDef().label;
+
+  if(S.error) return blank(esc(S.error),true);
+  if(S.lat===null) return blank(
+    '<b>Indique ton point de départ</b><br>Clique sur <em>Me localiser</em>, '+
+    'ou tape une adresse, une commune ou un code postal.');
+  if(S.loading) return blank(
+    '<span class="spin"></span>Recherche des stations dans '+S.radius+'&nbsp;km de '+esc(S.label)+'…');
+
+  var all=rows();
+
+  if(!all.length){
+    el.top.innerHTML='';
+    var why=[];
+    if(S.fresh) why.push("décoche <em>Masquer les prix de plus de 15&nbsp;jours</em>");
+    if(S.only24) why.push("décoche <em>Seulement les stations 24/24</em>");
+    why.push('élargis le rayon ou change de carburant');
+    el.best.innerHTML='<div class="note"><b>Aucun prix de '+esc(fuelLabel)+' dans '+S.radius+
+      '&nbsp;km de '+esc(S.label)+'</b><br>'+why.join(', ')+'.</div>';
+    el.list.innerHTML='';el.morewrap.innerHTML='';
+    el.listhead.hidden=true;el.mapcol.hidden=true;
+    return;
+  }
+
+  var prices=all.map(function(s){return s.price;});
+  var min=Math.min.apply(null,prices), max=Math.max.apply(null,prices);
+  var avg=prices.reduce(function(a,b){return a+b;},0)/prices.length;
+  var span=max-min;
+
+  /* référence : la station la plus proche — c'est elle qu'on remplace en allant ailleurs */
+  var near=all[0];
+  for(var i=1;i<all.length;i++) if(all[i].d<near.d) near=all[i];
+  /* meilleure affaire : prix mini, la plus proche en cas d'égalité */
+  var best=all[0];
+  for(var j=1;j<all.length;j++){
+    if(all[j].price<best.price||(all[j].price===best.price&&all[j].d<best.d)) best=all[j];
+  }
+  var gainVsNear=(near.price-best.price)*S.tank;
+  var detour=best.d-near.d;
+
+  /* --- règle de dispersion --- */
+  var pos=function(p){return span>0?((p-min)/span)*100:50;};
+  var dots=all.map(function(s){
+    var cls=s.id===best.id?'dot best':(s.id===near.id?'dot me':'dot');
+    return '<span class="'+cls+'" style="left:'+pos(s.price).toFixed(2)+'%"></span>';
+  }).join('');
+  el.top.innerHTML=
+    '<div class="head2"><h2>'+esc(S.label)+'</h2>'+
+      '<span class="sub">'+all.length+' station'+(all.length>1?'s':'')+' en '+esc(fuelLabel)+
+      ' dans '+S.radius+'&nbsp;km · prix moyen '+eur(avg)+'&nbsp;€/L, soit '+
+      eur2(avg*S.tank)+'&nbsp;€ les '+S.tank+'&nbsp;L</span></div>'+
+    '<div class="ruler">'+
+      '<div class="lbl">Écart de prix dans le secteur</div>'+
+      '<div class="track"><div class="line"></div>'+dots+'</div>'+
+      '<div class="ends"><span><b>'+eur(min)+'&nbsp;€</b> la moins chère</span>'+
+        '<span><b>'+eur(max)+'&nbsp;€</b> la plus chère</span></div>'+
+      '<div class="keys"><span class="k-best"><i></i>la moins chère</span>'+
+        '<span class="k-me"><i></i>la plus proche de toi</span>'+
+        '<span class="k-other"><i></i>les autres</span></div>'+
+    '</div>';
+
+  /* --- héros --- */
+  var sameSpot=best.id===near.id;
+  el.best.innerHTML=
+    '<div class="best">'+
+      '<span class="tag">'+(sameSpot?'La plus proche est aussi la moins chère':'La meilleure affaire')+
+        ' — '+esc(fuelLabel)+'</span>'+
+      '<div class="line1"><span class="price">'+eur(best.price)+' <small>€/L</small></span>'+
+        '<span class="total">'+eur2(best.price*S.tank)+'&nbsp;€ <small>pour '+S.tank+'&nbsp;L</small></span>'+
+        (gainVsNear>0.01?'<span class="gain">+'+eur2(gainVsNear)+'&nbsp;€ dans ta poche</span>':'')+
+      '</div>'+
+      '<strong>'+esc(best.addr)+'</strong>'+
+      '<span class="meta">'+esc(best.cp)+' '+esc(best.city)+' · '+km(best.d)+' · '+ageText(best.age)+'</span>'+
+      '<p>'+(sameSpot
+        ? 'Aucune station du secteur ne fait mieux : inutile de rouler plus loin.'
+        : 'Pour '+S.tank+'&nbsp;L, par rapport à la station la plus proche de toi ('+
+          eur(near.price)+'&nbsp;€/L, soit '+eur2(near.price*S.tank)+'&nbsp;€, à '+km(near.d)+')'+
+          (detour>0.1?', au prix de '+km(detour)+' de plus à faire':'')+'. '+
+          detourNote(gainVsNear,detour,best.price))+
+      '</p>'+
+    '</div>';
+
+  /* --- classement --- */
+  el.listhead.hidden=false;
+  el.listtitle.textContent='Classement';
+
+  var cheapCut=min+span*0.25, dearCut=max-span*0.25;
+  var visible=all.slice(0,S.shown);
+
+  el.list.innerHTML=visible.map(function(s){
+    var gain=(near.price-s.price)*S.tank;
+    var cls=s.price<=cheapCut?'cheap':(s.price>=dearCut?'dear':'');
+    return '<li class="station'+(s.stale?' is-stale':'')+(s.id===near.id?' is-me':'')+'">'+
+      '<div class="p '+cls+'">'+eur(s.price)+' <small>€/L</small>'+
+        '<span class="tot">'+eur2(s.price*S.tank)+'&nbsp;€ <span>les '+S.tank+'&nbsp;L</span></span></div>'+
+      '<div class="meta"><strong>'+esc(s.addr)+'</strong>'+
+        '<span>'+esc(s.cp)+' '+esc(s.city)+' · '+km(s.d)+'</span>'+
+        '<div class="badges">'+
+          (gain>0.01?'<span class="badge gain">+'+eur2(gain)+'&nbsp;€ vs la plus proche</span>':'')+
+          (s.id===near.id?'<span class="badge me">la plus proche</span>':'')+
+          '<span class="badge'+(s.stale?' stale':'')+'">'+dateFr(s.maj)+'</span>'+
+          (s.h24?'<span class="badge h24">24/24</span>':'')+
+        '</div></div>'+
+      '<a class="go" target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&amp;destination='+
+        s.lat+','+s.lon+'">Y aller</a>'+
+    '</li>';
+  }).join('');
+
+  el.morewrap.innerHTML = all.length>visible.length
+    ? '<button class="btn" id="morebtn" type="button">Afficher les '+(all.length-visible.length)+' stations suivantes</button>'
+    : '';
+
+  el.mapcol.hidden=false;
+  if(mapVisible()) drawMap(all,cheapCut,dearCut,near,best);
+}
+
+/* ================= carte ================= */
+var wide=window.matchMedia('(min-width:951px)');
+var mapOpen=false,map=null,layer=null;
+function mapVisible(){return wide.matches||mapOpen;}
+function drawMap(list,cheapCut,dearCut,near,best){
+  if(typeof L==='undefined') return;
+  el.map.hidden=false;
+  if(!map){
+    map=L.map('map',{scrollWheelZoom:false});
+    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+      {maxZoom:19,attribution:'&copy; OpenStreetMap'}).addTo(map);
+  }
+  if(layer) layer.remove();
+  layer=L.layerGroup().addTo(map);
+  L.circleMarker([S.lat,S.lon],{radius:7,color:'#fff',weight:2,
+    fillColor:'#1b3a6b',fillOpacity:1}).bindPopup('Ton point de départ').addTo(layer);
+  var pts=[[S.lat,S.lon]];
+  list.forEach(function(s){
+    var cls=s.price<=cheapCut?'cheap':(s.price>=dearCut?'dear':'');
+    L.marker([s.lat,s.lon],{icon:L.divIcon({className:'',
+      html:'<div class="pin '+cls+'">'+eur2(s.price)+'</div>',iconSize:null}),
+      zIndexOffset:s.id===best.id?1000:0})
+     .bindPopup('<b>'+eur(s.price)+'&nbsp;€/L</b><br>'+esc(s.addr)+'<br>'+esc(s.cp)+' '+esc(s.city)+
+                '<br>'+km(s.d)+' · '+ageText(s.age)+
+                (s.id===near.id?'<br><em>la plus proche de toi</em>':'')).addTo(layer);
+    pts.push([s.lat,s.lon]);
+  });
+  map.fitBounds(L.latLngBounds(pts).pad(0.08));
+  setTimeout(function(){map.invalidateSize();},30);
+}
+if(wide.addEventListener) wide.addEventListener('change',function(){render();});
+
+/* ================= géocodage ================= */
+var sugTimer=null,sugItems=[],sugIdx=-1;
+function closeSugg(){el.sugg.hidden=true;el.q.setAttribute('aria-expanded','false');sugIdx=-1;}
+function paintSugg(){
+  [].forEach.call(el.sugg.children,function(c,i){
+    c.className=i===sugIdx?'on':'';
+    c.setAttribute('aria-selected',String(i===sugIdx));
+  });
+}
+el.q.addEventListener('input',function(){
+  var v=el.q.value.trim();
+  clearTimeout(sugTimer);
+  if(v.length<3){closeSugg();return;}
+  sugTimer=setTimeout(function(){
+    fetchJSON(BAN+'/search/?q='+encodeURIComponent(v)+'&limit=6&autocomplete=1')
+      .then(function(d){
+        sugItems=(d.features||[]).map(function(f){
+          return {label:f.properties.label,lat:f.geometry.coordinates[1],lon:f.geometry.coordinates[0]};
+        });
+        if(!sugItems.length){closeSugg();return;}
+        el.sugg.innerHTML=sugItems.map(function(s,i){
+          return '<button type="button" role="option" aria-selected="false" data-i="'+i+'">'+esc(s.label)+'</button>';
+        }).join('');
+        el.sugg.hidden=false;el.q.setAttribute('aria-expanded','true');sugIdx=-1;
+      }).catch(function(){closeSugg();});
+  },250);
+});
+el.sugg.addEventListener('click',function(e){
+  var b=e.target.closest('button[data-i]');
+  if(b) pick(sugItems[+b.getAttribute('data-i')]);
+});
+el.q.addEventListener('keydown',function(e){
+  if(el.sugg.hidden&&e.key!=='Enter') return;
+  if(e.key==='ArrowDown'){e.preventDefault();sugIdx=Math.min(sugIdx+1,sugItems.length-1);paintSugg();}
+  else if(e.key==='ArrowUp'){e.preventDefault();sugIdx=Math.max(sugIdx-1,0);paintSugg();}
+  else if(e.key==='Enter'){e.preventDefault();if(sugItems.length) pick(sugItems[sugIdx<0?0:sugIdx]);}
+  else if(e.key==='Escape'){closeSugg();}
+});
+document.addEventListener('click',function(e){
+  if(!el.sugg.contains(e.target)&&e.target!==el.q) closeSugg();
+});
+function pick(s){
+  if(!s) return;
+  S.lat=s.lat;S.lon=s.lon;S.label=s.label;
+  el.q.value=s.label;closeSugg();
+  store('carb_loc',JSON.stringify({lat:s.lat,lon:s.lon,label:s.label}));
+  load();
+}
+
+el.geo.addEventListener('click',function(){
+  if(!navigator.geolocation){
+    S.error='Ce navigateur ne donne pas accès à la position. Tape une adresse à la place.';
+    render();return;
+  }
+  el.geo.disabled=true;el.geo.textContent='Localisation…';
+  navigator.geolocation.getCurrentPosition(function(pos){
+    el.geo.disabled=false;el.geo.textContent='Me localiser';
+    var lat=pos.coords.latitude,lon=pos.coords.longitude;
+    fetchJSON(BAN+'/reverse/?lat='+lat+'&lon='+lon)
+      .then(function(d){var f=(d.features||[])[0];return f?f.properties.label:'Ma position';})
+      .catch(function(){return 'Ma position';})
+      .then(function(label){pick({lat:lat,lon:lon,label:label});});
+  },function(err){
+    el.geo.disabled=false;el.geo.textContent='Me localiser';
+    S.error=err.code===1
+      ? 'Position refusée. Autorise la géolocalisation dans le navigateur, ou tape une adresse dans le champ.'
+      : 'Position indisponible. Tape une adresse dans le champ.';
+    render();
+  },{enableHighAccuracy:false,timeout:10000,maximumAge:300000});
+});
+
+/* ================= réglages ================= */
+el.fuels.innerHTML=FUELS.map(function(f){
+  return '<button type="button" data-fuel="'+f.k+'" aria-pressed="'+(f.k===S.fuel)+'">'+f.label+'</button>';
+}).join('');
+function syncFuel(){
+  [].forEach.call(el.fuels.children,function(c){
+    c.setAttribute('aria-pressed',String(c.getAttribute('data-fuel')===S.fuel));
+  });
+}
+el.fuels.addEventListener('click',function(e){
+  var b=e.target.closest('button[data-fuel]');
+  if(!b) return;
+  S.fuel=b.getAttribute('data-fuel');S.shown=PAGE_SIZE;
+  store('carb_fuel',S.fuel);syncFuel();render();
+});
+el.sorts.addEventListener('click',function(e){
+  var b=e.target.closest('button[data-sort]');
+  if(!b) return;
+  S.sort=b.getAttribute('data-sort');S.shown=PAGE_SIZE;
+  [].forEach.call(el.sorts.children,function(c){
+    c.setAttribute('aria-pressed',String(c.getAttribute('data-sort')===S.sort));
+  });
+  render();
+});
+el.morewrap.addEventListener('click',function(e){
+  if(!e.target.closest('#morebtn')) return;
+  S.shown=Infinity;render();
+});
+el.rad.addEventListener('input',function(){
+  S.radius=+el.rad.value;el.radval.textContent=S.radius+' km';
+});
+el.rad.addEventListener('change',function(){store('carb_rad',String(S.radius));load();});
+el.fresh.addEventListener('change',function(){S.fresh=el.fresh.checked;S.shown=PAGE_SIZE;render();});
+el.h24.addEventListener('change',function(){S.only24=el.h24.checked;S.shown=PAGE_SIZE;render();});
+el.tank.addEventListener('input',function(){
+  var v=Math.round(+el.tank.value);
+  if(!(v>0)) return;                       /* champ vidé en cours de frappe : on garde l'affichage */
+  S.tank=Math.min(v,200);
+  store('carb_tank',String(S.tank));
+  render();
+});
+el.tank.addEventListener('blur',function(){
+  if(+el.tank.value!==S.tank) el.tank.value=String(S.tank);
+});
+el.maptoggle.addEventListener('click',function(){
+  mapOpen=!mapOpen;
+  el.map.hidden=!mapOpen;
+  el.maptoggle.setAttribute('aria-expanded',String(mapOpen));
+  el.maptoggle.textContent=mapOpen?'Masquer la carte':'Afficher la carte';
+  render();
+});
+function themeLabel(){
+  var dark=document.documentElement.getAttribute('data-theme')==='dark' ||
+    (!document.documentElement.hasAttribute('data-theme') &&
+     window.matchMedia('(prefers-color-scheme: dark)').matches);
+  el.theme.textContent=dark?'Mode clair':'Mode sombre';
+}
+el.theme.addEventListener('click',function(){
+  var cur=document.documentElement.getAttribute('data-theme');
+  var next=cur==='dark'?'light':(cur==='light'?'dark':
+    (window.matchMedia('(prefers-color-scheme: dark)').matches?'light':'dark'));
+  document.documentElement.setAttribute('data-theme',next);
+  store('carb_theme',next);themeLabel();
+});
+
+/* ================= état initial ================= */
+(function init(){
+  var t=store('carb_theme');
+  if(t==='dark'||t==='light') document.documentElement.setAttribute('data-theme',t);
+  themeLabel();
+  var f=store('carb_fuel');
+  if(f&&FUELS.some(function(x){return x.k===f;})){S.fuel=f;syncFuel();}
+  var r=+store('carb_rad');
+  if(r>=2&&r<=50){S.radius=r;el.rad.value=String(r);el.radval.textContent=r+' km';}
+  var tk=+store('carb_tank');
+  if(tk>0){S.tank=tk;el.tank.value=String(tk);}
+  var loc=store('carb_loc');
+  if(loc){
+    try{
+      var o=JSON.parse(loc);
+      if(o&&typeof o.lat==='number'&&typeof o.lon==='number'){
+        S.lat=o.lat;S.lon=o.lon;S.label=o.label||'Ma position';
+        el.q.value=S.label;load();return;
+      }
+    }catch(e){}
+  }
+  render();
+})();
+
+})();
+</script>
+</body>
+</html>
