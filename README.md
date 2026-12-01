@@ -2,6 +2,10 @@
 
 > **Projet personnel.** Une seule page, sans serveur : les prix viennent directement des données publiques officielles, sans clé d'API, et rien n'est stocké.
 
+![Comparateur carburants : 212 stations autour de Lyon, classées par prix](docs/screenshot.png)
+
+**Démo** : https://carburants.vercel.app · **Stack** : HTML / CSS / JavaScript sans build · Leaflet · OpenStreetMap · open data du ministère de l'Économie.
+
 Page unique (HTML/CSS/JS, aucune dépendance de build) qui liste les stations-service
 dans un rayon donné autour d'un point, classées par prix au litre.
 
